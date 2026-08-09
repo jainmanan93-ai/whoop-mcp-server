@@ -22,6 +22,7 @@ const config = {
 };
 
 const db = new WhoopDatabase(config.dbPath);
+
 const client = new WhoopClient({
 	clientId: config.clientId,
 	clientSecret: config.clientSecret,
@@ -173,13 +174,10 @@ function createMcpServer(): Server {
 					const recovery = db.getLatestRecovery();
 					const sleep = db.getLatestSleep();
 					const cycle = db.getLatestCycle();
-
 					if (!recovery && !sleep && !cycle) {
 						return { content: [{ type: 'text', text: 'No data available. Try running sync_data first.' }] };
 					}
-
 					let response = "# Today's Whoop Summary\n\n";
-
 					if (recovery) {
 						response += `## Recovery: ${recovery.recovery_score ?? 'N/A'}% ${recovery.recovery_score ? getRecoveryZone(recovery.recovery_score) : ''}\n`;
 						response += `- **HRV**: ${recovery.hrv_rmssd?.toFixed(1) ?? 'N/A'} ms\n`;
@@ -188,7 +186,6 @@ function createMcpServer(): Server {
 						if (recovery.skin_temp) response += `- **Skin Temp**: ${recovery.skin_temp.toFixed(1)}°C\n`;
 						response += '\n';
 					}
-
 					if (sleep) {
 						const totalSleep = (sleep.total_in_bed_milli ?? 0) - (sleep.total_awake_milli ?? 0);
 						response += `## Last Night's Sleep\n`;
@@ -199,7 +196,6 @@ function createMcpServer(): Server {
 						if (sleep.respiratory_rate) response += `- **Respiratory Rate**: ${sleep.respiratory_rate.toFixed(1)} breaths/min\n`;
 						response += '\n';
 					}
-
 					if (cycle) {
 						response += `## Current Strain\n`;
 						response += `- **Day Strain**: ${cycle.strain?.toFixed(1) ?? 'N/A'} ${cycle.strain ? getStrainZone(cycle.strain) : ''}\n`;
@@ -207,91 +203,66 @@ function createMcpServer(): Server {
 						if (cycle.avg_hr) response += `- **Avg HR**: ${cycle.avg_hr} bpm\n`;
 						if (cycle.max_hr) response += `- **Max HR**: ${cycle.max_hr} bpm\n`;
 					}
-
 					return { content: [{ type: 'text', text: response }] };
 				}
-
 				case 'get_recovery_trends': {
 					const days = validateDays(typedArgs.days);
 					const trends = db.getRecoveryTrends(days);
-
 					if (trends.length === 0) {
 						return { content: [{ type: 'text', text: 'No recovery data available for the requested period.' }] };
 					}
-
 					let response = `# Recovery Trends (Last ${days} Days)\n\n`;
 					response += '| Date | Recovery | HRV | RHR |\n|------|----------|-----|-----|\n';
-
 					for (const day of trends) {
 						response += `| ${formatDate(day.date)} | ${day.recovery_score}% | ${day.hrv?.toFixed(1) ?? 'N/A'} ms | ${day.rhr ?? 'N/A'} bpm |\n`;
 					}
-
 					const avgRecovery = trends.reduce((sum, d) => sum + (d.recovery_score || 0), 0) / trends.length;
 					const avgHrv = trends.reduce((sum, d) => sum + (d.hrv || 0), 0) / trends.length;
 					const avgRhr = trends.reduce((sum, d) => sum + (d.rhr || 0), 0) / trends.length;
-
 					response += `\n## Averages\n- **Recovery**: ${avgRecovery.toFixed(0)}%\n- **HRV**: ${avgHrv.toFixed(1)} ms\n- **RHR**: ${avgRhr.toFixed(0)} bpm\n`;
-
 					return { content: [{ type: 'text', text: response }] };
 				}
-
 				case 'get_sleep_analysis': {
 					const days = validateDays(typedArgs.days);
 					const trends = db.getSleepTrends(days);
-
 					if (trends.length === 0) {
 						return { content: [{ type: 'text', text: 'No sleep data available for the requested period.' }] };
 					}
-
 					let response = `# Sleep Analysis (Last ${days} Days)\n\n`;
 					response += '| Date | Duration | Performance | Efficiency |\n|------|----------|-------------|------------|\n';
-
 					for (const day of trends) {
 						response += `| ${formatDate(day.date)} | ${day.total_sleep_hours?.toFixed(1) ?? 'N/A'}h | ${day.performance?.toFixed(0) ?? 'N/A'}% | ${day.efficiency?.toFixed(0) ?? 'N/A'}% |\n`;
 					}
-
 					const avgDuration = trends.reduce((sum, d) => sum + (d.total_sleep_hours || 0), 0) / trends.length;
 					const avgPerf = trends.reduce((sum, d) => sum + (d.performance || 0), 0) / trends.length;
 					const avgEff = trends.reduce((sum, d) => sum + (d.efficiency || 0), 0) / trends.length;
-
 					response += `\n## Averages\n- **Duration**: ${avgDuration.toFixed(1)} hours\n- **Performance**: ${avgPerf.toFixed(0)}%\n- **Efficiency**: ${avgEff.toFixed(0)}%\n`;
-
 					return { content: [{ type: 'text', text: response }] };
 				}
-
 				case 'get_strain_history': {
 					const days = validateDays(typedArgs.days);
 					const trends = db.getStrainTrends(days);
-
 					if (trends.length === 0) {
 						return { content: [{ type: 'text', text: 'No strain data available for the requested period.' }] };
 					}
-
 					let response = `# Strain History (Last ${days} Days)\n\n`;
 					response += '| Date | Strain | Calories |\n|------|--------|----------|\n';
-
 					for (const day of trends) {
 						response += `| ${formatDate(day.date)} | ${day.strain?.toFixed(1) ?? 'N/A'} | ${day.calories ?? 'N/A'} kcal |\n`;
 					}
-
 					const avgStrain = trends.reduce((sum, d) => sum + (d.strain || 0), 0) / trends.length;
 					const avgCalories = trends.reduce((sum, d) => sum + (d.calories || 0), 0) / trends.length;
-
 					response += `\n## Averages\n- **Daily Strain**: ${avgStrain.toFixed(1)}\n- **Daily Calories**: ${Math.round(avgCalories)} kcal\n`;
-
 					return { content: [{ type: 'text', text: response }] };
 				}
-
 				case 'sync_data': {
 					const tokens = db.getTokens();
 					if (!tokens) {
 						return { content: [{ type: 'text', text: 'Not authenticated with Whoop. Use get_auth_url to authorize first.' }] };
 					}
 					client.setTokens(tokens);
-
 					const full = validateBoolean(typedArgs.full);
 					let stats;
-
 					if (full) {
 						stats = await sync.syncDays(90);
 					} else {
@@ -301,7 +272,6 @@ function createMcpServer(): Server {
 						}
 						stats = result.stats;
 					}
-
 					return {
 						content: [{
 							type: 'text',
@@ -309,7 +279,6 @@ function createMcpServer(): Server {
 						}],
 					};
 				}
-
 				case 'get_auth_url': {
 					const scopes = ['read:profile', 'read:body_measurement', 'read:cycles', 'read:recovery', 'read:sleep', 'read:workout', 'offline'];
 					const url = client.getAuthorizationUrl(scopes);
@@ -320,7 +289,6 @@ function createMcpServer(): Server {
 						}],
 					};
 				}
-
 				default:
 					throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
 			}
@@ -349,7 +317,6 @@ async function main(): Promise<void> {
 				res.status(400).send('Missing authorization code');
 				return;
 			}
-
 			try {
 				const tokens = await client.exchangeCodeForTokens(code);
 				db.saveTokens(tokens);
@@ -377,7 +344,6 @@ async function main(): Promise<void> {
 
 			if (req.method === 'POST') {
 				let transport: StreamableHTTPServerTransport;
-
 				if (sessionId && transports.has(sessionId)) {
 					const session = transports.get(sessionId)!;
 					session.lastAccess = Date.now();
@@ -389,12 +355,10 @@ async function main(): Promise<void> {
 							transports.set(newSessionId, { transport, lastAccess: Date.now() });
 						},
 					});
-
 					const server = createMcpServer();
 					await server.connect(transport);
 				}
-
-				await transport.handleRequest(req, res);
+				await transport.handleRequest(req, res, req.body);
 				return;
 			}
 
